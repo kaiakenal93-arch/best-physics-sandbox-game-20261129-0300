@@ -20,8 +20,10 @@ function draw() {
     ctx.translate(rnd(-G.shake, G.shake) * 0.5, rnd(-G.shake, G.shake) * 0.5);
   }
   drawSky();
+  drawSkyline();
   drawTerrain();
   drawGoalMarks();
+  drawShadows();
   drawCrane();
   drawParts();
   drawTruck();
@@ -69,6 +71,68 @@ function drawCloud(x, y, s) {
   ctx.fill();
 }
 
+// A distant city skyline + a far crane, drawn flat behind the yard so
+// the scene reads as a built construction site, not a dumped pile of
+// parts. Two layers (far paler, near darker) for a little depth.
+function drawSkyline() {
+  var far = [60, 150, 240, 330, 430, 520, 640, 760, 850, 960, 1060, 1160];
+  var farH = [180, 260, 210, 300, 230, 280, 190, 250, 220, 290, 200, 240];
+  ctx.fillStyle = PALETTE.skylineFar;
+  for (var i = 0; i < far.length; i++) {
+    ctx.fillRect(far[i], 620 - farH[i] * 0.55, 78, farH[i] * 0.55);
+  }
+  var near = [20, 130, 300, 470, 610, 800, 930, 1100];
+  var nearH = [120, 170, 140, 190, 150, 180, 130, 160];
+  ctx.fillStyle = PALETTE.skyline;
+  for (var j = 0; j < near.length; j++) {
+    ctx.fillRect(near[j], 620 - nearH[j] * 0.55, 95, nearH[j] * 0.55);
+    // Lit windows: a few pale dots per building.
+    ctx.fillStyle = 'rgba(255,233,184,0.75)';
+    for (var w = 0; w < 5; w++) {
+      ctx.fillRect(near[j] + 12 + (w % 3) * 28, 620 - nearH[j] * 0.55 + 16 + Math.floor(w / 3) * 26, 8, 10);
+    }
+    ctx.fillStyle = PALETTE.skyline;
+  }
+  // Scaffolding poles behind the yard, left and right.
+  ctx.strokeStyle = 'rgba(93,126,166,0.9)';
+  ctx.lineWidth = 4;
+  [120, 150, 1130, 1160].forEach(function (x) {
+    ctx.beginPath();
+    ctx.moveTo(x, 620);
+    ctx.lineTo(x, 430);
+    ctx.stroke();
+  });
+  ctx.beginPath();
+  ctx.moveTo(120, 470);
+  ctx.lineTo(150, 470);
+  ctx.moveTo(1130, 500);
+  ctx.lineTo(1160, 500);
+  ctx.stroke();
+}
+
+// Soft ellipse shadows under every part, faded by height above the
+// ground: a part high in the air casts almost nothing, a part on the
+// ground sits in its own shadow. Cheap, but it grounds the whole scene.
+function drawShadows() {
+  G.parts.forEach(function (rec) {
+    var b = rec.body;
+    var groundY = G.mode === 'bridge' ? 560 : GROUND_Y;
+    var h = clamp(groundY - b.position.y, 0, 400);
+    var alpha = 0.20 * (1 - h / 400);
+    if (alpha < 0.02) return;
+    var w = rec.kind === 'beam' ? 60 : rec.kind === 'plank' ? 45 :
+      rec.kind === 'domino' ? 12 : rec.kind === 'balloon' ? 0 : 24;
+    if (w === 0) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#1a2836';
+    ctx.beginPath();
+    ctx.ellipse(b.position.x, groundY + 6, w, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
 function drawTerrain() {
   G.terrain.forEach(function (b) {
     // Matter bodies carry no width/height: measure the rectangle from
@@ -114,6 +178,30 @@ function drawTerrain() {
       ctx.fillRect(-w / 2, -h / 2, w, h);
       ctx.fillStyle = '#8a6b46';
       ctx.fillRect(-w / 2, -h / 2, w, 5);
+    } else if (b.label === 'cw-pad') {
+      ctx.fillStyle = '#2fae5f';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.fillStyle = '#1d5c33';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('START', 0, 3);
+    } else if (b.label === 'cw-bellpost') {
+      ctx.fillStyle = '#8a6b46';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+    } else if (b.label === 'cw-bell') {
+      ctx.fillStyle = '#f2b705';
+      ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#c78f00';
+      ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    } else if (b.label === 'cw-platform') {
+      ctx.fillStyle = '#b9b2a4';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.fillStyle = '#8f887a';
+      ctx.fillRect(-w / 2, -h / 2, w, 6);
+      ctx.fillStyle = '#6f685c';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PLATFORM', 0, 4);
     } else {
       ctx.fillStyle = PALETTE.ground;
       ctx.fillRect(-w / 2, -h / 2, w, h);
@@ -188,16 +276,70 @@ function drawGoalMarks() {
     ctx.fillRect(742, 556, 8, 10);
     ctx.restore();
   }
+  if (G.mode === 'domino') {
+    // Start pad label + the bell: a brass bell on its post, which
+    // swings (drawn tilted) once the chain rings it.
+    var d = LEVELS.domino;
+    ctx.save();
+    ctx.fillStyle = '#7a5c00';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('▼ START — tip the first domino here', d.startX, GROUND_Y - 70);
+    ctx.translate(d.bellX, d.bellY);
+    ctx.rotate(G.bellRung ? 0.35 : 0);
+    ctx.fillStyle = '#f2b705';
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#c78f00';
+    ctx.fillRect(-20, -2, 40, 5);
+    ctx.fillStyle = '#8a6b46';
+    ctx.beginPath();
+    ctx.arc(0, 10, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = G.bellRung ? '#2fae5f' : '#7a5c00';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(G.bellRung ? '★ BELL RUNG ★' : 'BELL — chain must reach here', d.bellX, d.bellY - 34);
+    ctx.restore();
+  }
+  if (G.mode === 'knockdown') {
+    // The red flatten line: the tower top must drop below this.
+    var lineY = LEVELS.knockdown.flatLineY;
+    ctx.save();
+    ctx.strokeStyle = '#ff3b30';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath();
+    ctx.moveTo(60, lineY);
+    ctx.lineTo(1020, lineY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#a3120a';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('▼ FLATTEN LINE — tower top must drop below this', 70, lineY - 10);
+    ctx.fillStyle = '#22303c';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText('Swings left: ' + G.swingsLeft + (G.testActive ? '  ·  ' + G.timer.toFixed(1) + ' s' : ''), 70, lineY + 24);
+    ctx.restore();
+  }
 }
 
 function drawCrane() {
   if (!G.crane) return;
   var c = G.crane;
+  // The jib is drawn from the physics arm's real length, so the rope
+  // hangs from the drawn jib tip at any arm length.
+  var armLen = Math.round(c.arm.bounds.max.x - c.arm.bounds.min.x);
   ctx.save();
   // Mast + jib.
   ctx.fillStyle = PALETTE.crane;
   ctx.fillRect(c.baseX - 10, c.baseY - 160, 20, 160);
-  ctx.fillRect(c.baseX - 160, c.baseY - 166, 170, 14);
+  ctx.fillRect(c.baseX - armLen, c.baseY - 166, armLen + 10, 14);
   ctx.fillStyle = '#c78f00';
   ctx.fillRect(c.baseX - 10, c.baseY - 166, 20, 14);
   // Counterweight + cab.
@@ -267,6 +409,84 @@ function drawParts() {
         ctx.fillStyle = strainColor(strain);
         ctx.fillRect(-w / 2, -h / 2 - 5, w * strain, 3);
       }
+      // Strain cracks: past 70% the wood shows jagged splits before
+      // it breaks, so the player can see the failure coming.
+      if (strain > 0.7) {
+        ctx.strokeStyle = 'rgba(40,20,5,0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-w / 4, -h / 2);
+        ctx.lineTo(-w / 4 + 6, 0);
+        ctx.lineTo(-w / 4 - 2, h / 2);
+        ctx.moveTo(w / 5, -h / 2);
+        ctx.lineTo(w / 5 - 6, 1);
+        ctx.lineTo(w / 5 + 3, h / 2);
+        ctx.stroke();
+      }
+    } else if (rec.kind === 'domino') {
+      // A standing domino: cream tile, dark edge, one pip row.
+      ctx.fillStyle = PALETTE.domino;
+      ctx.fillRect(-7, -36, 14, 72);
+      ctx.strokeStyle = PALETTE.dominoEdge;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-7, -36, 14, 72);
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.lineTo(7, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#22303c';
+      ctx.beginPath(); ctx.arc(0, -18, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 18, 2.5, 0, Math.PI * 2); ctx.fill();
+    } else if (rec.kind === 'balloon') {
+      // A red balloon: ellipse body, highlight, knot and a string
+      // hanging below it, swaying with the body angle.
+      ctx.fillStyle = PALETTE.balloon;
+      ctx.beginPath();
+      ctx.ellipse(0, -2, 20, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(-7, -10, 5, 8, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c0392b';
+      ctx.beginPath();
+      ctx.moveTo(-5, 20);
+      ctx.lineTo(5, 20);
+      ctx.lineTo(0, 27);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.balloonString;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 27);
+      ctx.quadraticCurveTo(6, 40, 0, 52);
+      ctx.stroke();
+    } else if (rec.kind === 'tnt') {
+      // A TNT crate: red wood box, dark band, white TNT stencil.
+      ctx.fillStyle = PALETTE.tnt;
+      ctx.fillRect(-20, -20, 40, 40);
+      ctx.strokeStyle = PALETTE.tntDark;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-20, -20, 40, 40);
+      ctx.fillStyle = PALETTE.tntDark;
+      ctx.fillRect(-20, -6, 40, 12);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('TNT', 0, 5);
+    } else if (rec.kind === 'glass') {
+      // A glass pane: pale blue, translucent, bright edge lines.
+      ctx.fillStyle = 'rgba(159,216,239,0.75)';
+      ctx.fillRect(-45, -4, 90, 8);
+      ctx.strokeStyle = PALETTE.glassEdge;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-45, -4, 90, 8);
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath();
+      ctx.moveTo(-40, -2);
+      ctx.lineTo(40, -2);
+      ctx.stroke();
     } else if (rec.kind === 'ball') {
       if (strain > 0.3) { ctx.shadowColor = '#ff6b5e'; ctx.shadowBlur = 10; }
       ctx.fillStyle = PALETTE.ball;
@@ -395,15 +615,25 @@ function drawParticles() {
   G.particles.forEach(function (p) {
     ctx.save();
     ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
-    ctx.fillStyle = p.color;
-    if (p.splinter) {
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.life * 6);
-      ctx.fillRect(-p.size, -p.size / 3, p.size * 2, p.size / 1.5);
-    } else {
+    if (p.ring) {
+      // Shockwave ring: grows from 10 px to maxR as it ages.
+      var t = 1 - p.life / p.max;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 4 * (1 - t) + 1;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(p.x, p.y, 10 + (p.maxR - 10) * t, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = p.color;
+      if (p.splinter || p.shard) {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.life * 6);
+        ctx.fillRect(-p.size, -p.size / 3, p.size * 2, p.size / 1.5);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   });
@@ -426,12 +656,25 @@ function drawGhost() {
   else if (tool === 'box') ctx.fillRect(-20, -20, 40, 40);
   else if (tool === 'wheel') { ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); }
   else if (tool === 'bomb') { ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill(); }
+  else if (tool === 'domino') { ctx.fillStyle = PALETTE.domino; ctx.fillRect(-7, -36, 14, 72); }
+  else if (tool === 'balloon') { ctx.fillStyle = PALETTE.balloon; ctx.beginPath(); ctx.ellipse(0, -2, 20, 24, 0, 0, Math.PI * 2); ctx.fill(); }
+  else if (tool === 'tnt') { ctx.fillStyle = PALETTE.tnt; ctx.fillRect(-20, -20, 40, 40); }
+  else if (tool === 'glass') { ctx.fillStyle = PALETTE.glass; ctx.fillRect(-45, -4, 90, 8); }
   ctx.restore();
   // Snap grid dot.
   ctx.fillStyle = 'rgba(34,48,60,0.6)';
   ctx.beginPath();
   ctx.arc(snapCoord(x), snapCoord(y), 2.5, 0, Math.PI * 2);
   ctx.fill();
+  // Ghost angle readout: precise placement you can read.
+  if (tool === 'beam' || tool === 'plank' || tool === 'glass') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(34,48,60,0.85)';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(Math.round(G.ghostAngle * 180 / Math.PI) + '°', x + 14, y - 14);
+    ctx.restore();
+  }
 }
 
 function drawLinkLine() {
@@ -453,7 +696,7 @@ function drawToolbar() {
   ctx.fillRect(0, TOOLBAR_Y, W, TOOLBAR_H);
   ctx.fillStyle = PALETTE.panelEdge;
   ctx.fillRect(0, TOOLBAR_Y, W, 3);
-  var bx = 8, by = TOOLBAR_Y + 8, bw = 62, bh = 30, gap = 4;
+  var bx = 8, by = TOOLBAR_Y + 8, bw = 48, bh = 30, gap = 3;
   TOOL_DEFS.forEach(function (t, i) {
     var x = bx + i * (bw + gap);
     var active = G.tool === t.id;
@@ -463,7 +706,7 @@ function drawToolbar() {
     ctx.lineWidth = active ? 2 : 1;
     ctx.strokeRect(x, by, bw, bh);
     ctx.fillStyle = active ? '#22303c' : '#e8eef4';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(t.label, x + bw / 2, by + 13);
     ctx.fillStyle = active ? '#5a4a00' : '#8fa5b8';
@@ -521,6 +764,16 @@ function drawHUD() {
   ctx.font = '12px sans-serif';
   ctx.fillText('Score ' + G.score + '   Best ' + G.best +
     (G.testActive ? '   ⏱ ' + G.timer.toFixed(1) + ' s' : ''), 18, 66);
+  // Stars earned on this challenge + live test counters.
+  if (isChallenge(G.mode)) {
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(starString(bestStars(G.mode)), 350, 30);
+    ctx.fillStyle = '#cfe0ee';
+    ctx.font = '12px sans-serif';
+    if (G.mode === 'domino') ctx.fillText('Chain ' + G.dominoChain + '/' + G.dominoTotal, 350, 50);
+    if (G.mode === 'knockdown') ctx.fillText('Swings ' + G.swingsLeft, 350, 50);
+  }
   // Wind indicator while a gust runs.
   if (G.windT > 0) {
     ctx.fillStyle = '#bfe6fb';
@@ -566,34 +819,40 @@ function drawTitle() {
   ctx.fillText('Build bridges, towers and vehicles from beams, planks, balls, wheels,', W / 2, 232);
   ctx.fillText('ropes and springs — then drive a truck over them, swing the wrecking', W / 2, 256);
   ctx.fillText('ball, or shake them with an earthquake. Every build can be broken.', W / 2, 280);
-  // Mode buttons.
-  var modes = [
-    { id: 'free', label: 'FREE BUILD', sub: 'open yard, no score' },
-    { id: 'bridge', label: '1 · BRIDGE THE GAP', sub: 'truck must cross' },
-    { id: 'tower', label: '2 · TOWER TO THE LINE', sub: 'survive 10 s of wind' },
-    { id: 'vehicle', label: '3 · ROLL HOME', sub: 'reach the flag' }
-  ];
+  // Mode buttons: Free Build + 5 challenges, each with its best stars
+  // and best score so the player can see what is left to beat.
+  var modes = [];
+  CHALLENGE_ORDER.forEach(function (m) {
+    var def = LEVELS[m];
+    var stars = bestStars(m);
+    var sc = bestScore(m);
+    modes.push({
+      id: m,
+      label: (def.num > 0 ? def.num + ' · ' : '') + def.title,
+      sub: def.sub + (isChallenge(m) ? '   ' + starString(stars) + (sc > 0 ? '  ' + sc : '') : '')
+    });
+  });
   modes.forEach(function (m, i) {
-    var y = 320 + i * 62;
+    var y = 306 + i * 52;
     var hot = G.titleSel === i;
     ctx.fillStyle = hot ? PALETTE.accent : 'rgba(34,48,60,0.9)';
-    ctx.fillRect(W / 2 - 260, y, 520, 50);
+    ctx.fillRect(W / 2 - 260, y, 520, 44);
     ctx.strokeStyle = hot ? '#fff' : '#556d84';
     ctx.lineWidth = 2;
-    ctx.strokeRect(W / 2 - 260, y, 520, 50);
+    ctx.strokeRect(W / 2 - 260, y, 520, 44);
     ctx.fillStyle = hot ? '#22303c' : '#fff';
-    ctx.font = 'bold 19px sans-serif';
+    ctx.font = 'bold 18px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(m.label, W / 2 - 240, y + 24);
+    ctx.fillText(m.label, W / 2 - 240, y + 21);
     ctx.fillStyle = hot ? '#5a4a00' : '#9fb2c4';
     ctx.font = '13px sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText(m.sub, W / 2 + 240, y + 24);
+    ctx.fillText(m.sub, W / 2 + 240, y + 21);
   });
   ctx.fillStyle = '#cfe0ee';
   ctx.font = '13px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Click a mode or press 1–4 · Place with mouse · R rotate · Q quake · W wind · G gravity · F freeze · M mute · Esc menu', W / 2, 600);
+  ctx.fillText('Click a mode or press 1–6 · Place with mouse · R rotate · Q quake · W wind · G gravity · F freeze · M mute · Esc menu', W / 2, 636);
   ctx.restore();
 }
 
@@ -619,6 +878,11 @@ function render_game_to_text() {
     truckY: G.truck ? Math.round(G.truck.chassis.position.y) : null,
     towerTopY: topY === null ? null : Math.round(topY),
     ballX: G.crane ? Math.round(G.crane.ball.position.x) : null,
+    dominoChain: G.dominoChain,
+    dominoTotal: G.dominoTotal,
+    bellRung: G.bellRung,
+    swingsLeft: G.swingsLeft,
+    stars: isChallenge(G.mode) ? bestStars(G.mode) : 0,
     frozen: G.frozen,
     paused: G.paused,
     time: Math.round(G.time * 10) / 10

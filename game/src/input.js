@@ -4,10 +4,12 @@
 'use strict';
 
 var TITLE_BUTTONS = [
-  { id: 'free', y: 320 },
-  { id: 'bridge', y: 382 },
-  { id: 'tower', y: 444 },
-  { id: 'vehicle', y: 506 }
+  { id: 'free', y: 306 },
+  { id: 'bridge', y: 358 },
+  { id: 'tower', y: 410 },
+  { id: 'vehicle', y: 462 },
+  { id: 'domino', y: 514 },
+  { id: 'knockdown', y: 566 }
 ];
 
 function canvasPos(ev) {
@@ -63,7 +65,7 @@ function handleClick(x, y, shiftKey) {
   if (G.mode === 'title') {
     for (var i = 0; i < TITLE_BUTTONS.length; i++) {
       var b = TITLE_BUTTONS[i];
-      if (x >= W / 2 - 260 && x <= W / 2 + 260 && y >= b.y && y <= b.y + 50) {
+      if (x >= W / 2 - 260 && x <= W / 2 + 260 && y >= b.y && y <= b.y + 44) {
         startMode(b.id);
         return;
       }
@@ -84,16 +86,16 @@ function handleKey(ev) {
   }
 
   if (G.mode === 'title') {
-    if (k === '1' || k === '2' || k === '3' || k === '4') {
-      startMode(['free', 'bridge', 'tower', 'vehicle'][parseInt(k, 10) - 1]);
+    if (k >= '1' && k <= '6') {
+      startMode(CHALLENGE_ORDER[parseInt(k, 10) - 1]);
       return;
     }
     if (k === 'ArrowDown' || k === 'ArrowUp') {
-      G.titleSel = (G.titleSel + (k === 'ArrowDown' ? 1 : 3)) % 4;
+      G.titleSel = (G.titleSel + (k === 'ArrowDown' ? 1 : 5)) % 6;
       return;
     }
     if (k === 'Enter' || k === ' ') {
-      startMode(['free', 'bridge', 'tower', 'vehicle'][G.titleSel]);
+      startMode(CHALLENGE_ORDER[G.titleSel]);
       return;
     }
     return;
@@ -137,8 +139,9 @@ function handleKey(ev) {
   if (k === 'e' || k === 'E') { selectTool('erase'); return; }
   if (k === '0') { selectTool('wreck'); return; }
 
-  // Number keys 1-9 select toolbar tools.
+  // Number keys 1-9 select toolbar tools; letter keys (D/B/T/L) too,
+  // matched case-insensitively so Shift is not required.
   for (var i = 0; i < TOOL_DEFS.length; i++) {
-    if (TOOL_DEFS[i].key === k) { selectTool(TOOL_DEFS[i].id); return; }
+    if (TOOL_DEFS[i].key.toLowerCase() === k.toLowerCase()) { selectTool(TOOL_DEFS[i].id); return; }
   }
 }

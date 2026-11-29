@@ -15,6 +15,7 @@ function init() {
   initMouse(canvasEl);
   initInput();
   loadBest();
+  loadStars();
   buildTerrain('free');
   setMsg('Click a mode, or press 1–4', 5);
 

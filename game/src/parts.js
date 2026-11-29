@@ -104,6 +104,71 @@ function makeWheel(x, y) {
   return registerPart('wheel', body, 'steel');
 }
 
+// A domino: a thin tall box that stands on its narrow edge and topples
+// when touched. 72 px tall so a falling domino's top corner (36.7 px
+// reach) strikes the next domino in a 40 px-spaced line. Deliberately
+// NOT bolted to its neighbours (boltPart only joins beams/planks/
+// boxes), so a chain can fall one piece at a time instead of tipping
+// as one glued slab. Friction is low (0.3) and the hit is a little
+// bouncy (restitution 0.25): a falling domino must slide down the
+// next one's face and knock it over, not grip it into a leaning
+// stack — with high friction the chain stalls after 3 dominoes in a
+// stable lean. Density is 0.003 (heavier than wood): a heavier
+// domino carries more momentum into the next one.
+function makeDomino(x, y) {
+  var body = Matter.Bodies.rectangle(x, y, 14, 72, {
+    density: 0.003, friction: 0.3, frictionStatic: 0.4,
+    restitution: 0.25, chamfer: { radius: 2 }
+  });
+  baseBody(body, 'domino', 'wood');
+  var rec = registerPart('domino', body, 'wood');
+  rec.fallen = false;
+  return rec;
+}
+
+// A balloon: a very light circle. Buoyancy is applied every step in
+// world.js (an upward force), so it rises until it pops on strain or
+// a hard hit. A popped balloon can never be un-popped.
+function makeBalloon(x, y) {
+  var body = Matter.Bodies.circle(x, y, 20, {
+    density: 0.00015, friction: 0.3, frictionStatic: 0.3,
+    restitution: 0.3, frictionAir: 0.05
+  });
+  baseBody(body, 'balloon', 'wood');
+  var rec = registerPart('balloon', body, 'wood');
+  rec.popped = false;
+  return rec;
+}
+
+// A TNT crate: a wood box with a red stencil. A hard impact (or a bomb
+// blast nearby) sets it off — big radial impulse, white flash and a
+// shockwave ring. One crate can set off the next: chain reactions are
+// the point.
+function makeTnt(x, y) {
+  var body = Matter.Bodies.rectangle(x, y, 40, 40, {
+    density: 0.0012, friction: 0.55, frictionStatic: 0.7,
+    restitution: 0.1, chamfer: { radius: 4 }
+  });
+  baseBody(body, 'tnt', 'wood');
+  var rec = registerPart('tnt', body, 'wood');
+  rec.detonating = false;
+  return rec;
+}
+
+// A glass pane: a thin blue-tinted plank. It never bends or breaks
+// like wood — on its first hard impact it shatters into shards and is
+// gone, so it cannot be used as a load-bearing beam.
+function makeGlass(x, y, angle) {
+  var body = Matter.Bodies.rectangle(x, y, 90, 8, {
+    angle: angle || 0, density: 0.0008, friction: 0.4,
+    frictionStatic: 0.5, restitution: 0.1, chamfer: { radius: 2 }
+  });
+  baseBody(body, 'glass', 'wood');
+  var rec = registerPart('glass', body, 'wood');
+  rec.shattered = false;
+  return rec;
+}
+
 function makeBomb(x, y) {
   var body = Matter.Bodies.circle(x, y, 16, {
     density: 0.002, friction: 0.4, restitution: 0.2
@@ -342,8 +407,14 @@ function removeCrane() {
 }
 
 // Swing the wrecking ball: a sideways impulse at the ball.
+// In a Knockdown test each swing costs one of the 3 allowed swings;
+// with none left the ball stays put and the player is told so.
 function swingWreck(power) {
   if (!G.crane) return;
+  if (G.mode === 'knockdown' && G.testActive) {
+    if (G.swingsLeft <= 0) { setMsg('No swings left — the test is over', 2); return; }
+    G.swingsLeft--;
+  }
   var b = G.crane.ball;
   Matter.Body.setVelocity(b, { x: (power || 14) * (b.position.x < G.crane.tipX + 40 ? -1 : 1), y: -4 });
   Matter.Sleeping.set(b, false);
@@ -355,27 +426,61 @@ function detonateBomb(rec) {
   if (!rec) return;
   var p = rec.body.position;
   spawnExplosion(p.x, p.y, 170, 26);
-  removePart(rec);
-  G.stats.bombs++;
-  G.shake = Math.max(G.shake, 10);
-  Sfx.boom();
-}
-
-// Radial impulse + dust + debris. Used by bombs and big collapses.
-function spawnExplosion(x, y, radius, power) {
-  var bodies = Matter.Composite.allBodies(engine.world);
-  bodies.forEach(function (b) {
-    if (b.isStatic) return;
-    var d = Math.sqrt(dist2(x, y, b.position.x, b.position.y));
-    if (d < radius && d > 1) {
-      var f = (1 - d / radius) * power * 0.001 * b.mass;
-      var ang = Math.atan2(b.position.y - y, b.position.x - x);
-      Matter.Body.applyForce(b, b.position, {
-        x: Math.cos(ang) * f, y: Math.sin(ang) * f - f * 0.35
-      });
-      Matter.Sleeping.set(b, false);
+  // A bomb blast sets off any TNT crate inside its radius.
+  var chain = [];
+  G.parts.forEach(function (other) {
+    if (other.kind === 'tnt' && !other.detonating) {
+      var d = Math.sqrt(dist2(p.x, p.y, other.body.position.x, other.body.position.y));
+      if (d < 170) chain.push(other);
     }
   });
-  spawnDust(x, y, 26, '#8a8a8a', 260);
-  spawnDust(x, y, 12, '#ffb347', 200);
+  removePart(rec);
+  G.stats.bombs++;
+  addShake(10);
+  Sfx.boom();
+  chain.forEach(function (next) { detonateTnt(next); });
+}
+
+// A TNT crate going off: a wider, harder blast than a bomb, plus a
+// white flash and two shockwave rings. Any other armed crate inside
+// the blast radius goes off too — collect them first, then chain,
+// so removing parts mid-scan cannot skip one.
+function detonateTnt(rec) {
+  if (!rec || rec.detonating) return;
+  rec.detonating = true;
+  var p = rec.body.position;
+  spawnExplosion(p.x, p.y, 260, 40);
+  spawnBlastFlash(p.x, p.y);
+  addShake(16);
+  Sfx.boom();
+  G.stats.bombs++;
+  var chain = [];
+  G.parts.forEach(function (other) {
+    if (other.kind === 'tnt' && other !== rec && !other.detonating) {
+      var d = Math.sqrt(dist2(p.x, p.y, other.body.position.x, other.body.position.y));
+      if (d < 260) chain.push(other);
+    }
+  });
+  removePart(rec);
+  chain.forEach(function (next) { detonateTnt(next); });
+}
+
+// A balloon popping: a ring, red confetti, a snap — and the part is gone.
+function popBalloon(rec) {
+  if (!rec || rec.popped) return;
+  rec.popped = true;
+  var p = rec.body.position;
+  spawnPop(p.x, p.y);
+  removePart(rec);
+  Sfx.snap();
+}
+
+// A glass pane shattering: 8 blue shards, a snap, and the pane is gone.
+function shatterGlass(rec) {
+  if (!rec || rec.shattered) return;
+  rec.shattered = true;
+  var p = rec.body.position;
+  spawnShards(p.x, p.y, 8);
+  removePart(rec);
+  Sfx.snap();
 }

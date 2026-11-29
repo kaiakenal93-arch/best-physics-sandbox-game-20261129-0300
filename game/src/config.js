@@ -40,6 +40,16 @@ var PALETTE = {
   truckDark: '#b95e14',
   crane: '#f2b705',
   flag: '#2fae5f',
+  domino: '#efe9dc',
+  dominoEdge: '#b9ac8f',
+  balloon: '#ff5a4d',
+  balloonString: '#8a7a5a',
+  tnt: '#c0392b',
+  tntDark: '#7e241a',
+  glass: '#9fd8ef',
+  glassEdge: '#5aa8cc',
+  skyline: '#5d7ea6',
+  skylineFar: '#7ba0c4',
   ink: '#22303c',
   panel: '#22303c',
   panelEdge: '#3d5568',
@@ -49,17 +59,21 @@ var PALETTE = {
 };
 
 var TOOL_DEFS = [
-  { id: 'beam',   label: 'Beam',   key: '1' },
-  { id: 'plank',  label: 'Plank',  key: '2' },
-  { id: 'ball',   label: 'Ball',   key: '3' },
-  { id: 'box',    label: 'Box',    key: '4' },
-  { id: 'wheel',  label: 'Wheel',  key: '5' },
-  { id: 'rope',   label: 'Rope',   key: '6' },
-  { id: 'spring', label: 'Spring', key: '7' },
-  { id: 'pin',    label: 'Pin',    key: '8' },
-  { id: 'bomb',   label: 'Bomb',   key: '9' },
-  { id: 'wreck',  label: 'Wreck',  key: '0' },
-  { id: 'erase',  label: 'Eraser', key: 'E' }
+  { id: 'beam',    label: 'Beam',    key: '1' },
+  { id: 'plank',   label: 'Plank',   key: '2' },
+  { id: 'ball',    label: 'Ball',    key: '3' },
+  { id: 'box',     label: 'Box',     key: '4' },
+  { id: 'wheel',   label: 'Wheel',   key: '5' },
+  { id: 'domino',  label: 'Domino',  key: 'D' },
+  { id: 'balloon', label: 'Balloon', key: 'B' },
+  { id: 'tnt',     label: 'TNT',     key: 'T' },
+  { id: 'glass',   label: 'Glass',   key: 'L' },
+  { id: 'rope',    label: 'Rope',    key: '6' },
+  { id: 'spring',  label: 'Spring',  key: '7' },
+  { id: 'pin',     label: 'Pin',     key: '8' },
+  { id: 'bomb',    label: 'Bomb',    key: '9' },
+  { id: 'wreck',   label: 'Wreck',   key: '0' },
+  { id: 'erase',   label: 'Eraser',  key: 'E' }
 ];
 
 var ACTION_DEFS = [
@@ -113,7 +127,11 @@ var G = {
   titleSel: 0,          // highlighted title button
   msg: '',              // one-line help/status text
   msgT: 0,
-  stats: { quakes: 0, bombs: 0, tests: 0 }
+  stats: { quakes: 0, bombs: 0, tests: 0 },
+  dominoChain: 0,   // dominoes fallen in the current domino test
+  dominoTotal: 0,   // dominoes placed when the domino test started
+  bellRung: false,  // domino test: the chain reached the bell
+  swingsLeft: 0     // knockdown test: wrecking-ball swings remaining
 };
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }

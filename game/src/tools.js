@@ -141,6 +141,10 @@ function yardMouseDown(x, y, shiftKey) {
   else if (tool === 'box') rec = makeBox(sx, sy, a, G.material);
   else if (tool === 'wheel') rec = makeWheel(sx, sy);
   else if (tool === 'bomb') rec = makeBomb(sx, sy);
+  else if (tool === 'domino') rec = makeDomino(sx, sy);
+  else if (tool === 'balloon') rec = makeBalloon(sx, sy);
+  else if (tool === 'tnt') rec = makeTnt(sx, sy);
+  else if (tool === 'glass') rec = makeGlass(sx, sy, a);
   if (rec) {
     Matter.Composite.add(world, rec.body);
     boltPart(rec);
@@ -177,9 +181,12 @@ function clearBuild() {
 }
 
 // Toolbar hit-testing. Returns 'tool:<id>', 'action:<id>', 'mat' or null.
+// Buttons are 48 px wide with a 3 px gap: 15 tools + 7 actions fit in
+// 1280 px. drawToolbar in render.js uses the same numbers — keep them
+// in step or clicks land on the wrong button.
 function toolbarHit(x, y) {
   if (y < TOOLBAR_Y) return null;
-  var bx = 8, by = TOOLBAR_Y + 8, bw = 62, bh = 30, gap = 4;
+  var bx = 8, by = TOOLBAR_Y + 8, bw = 48, bh = 30, gap = 3;
   for (var i = 0; i < TOOL_DEFS.length; i++) {
     if (x >= bx + i * (bw + gap) && x < bx + (i + 1) * (bw + gap) - gap &&
         y >= by && y < by + bh) return 'tool:' + TOOL_DEFS[i].id;

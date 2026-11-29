@@ -1,7 +1,8 @@
 // Crashworks — world.js
 // The matter-js engine: creation, fixed-step simulation, terrain per mode,
-// strain tracking, wood breaking, NaN/out-of-world guards, particles,
-// quake and wind. This is the only file that calls Engine.update.
+// strain tracking, wood breaking, balloon buoyancy, TNT/glass/balloon
+// impact rules, NaN/out-of-world guards, quake and wind. Particles and
+// blasts live in effects.js. This is the only file that calls Engine.update.
 'use strict';
 
 var engine = null;
@@ -72,6 +73,19 @@ function buildTerrain(mode) {
     var ramp = Matter.Bodies.rectangle(700, 590, 260, 18, { angle: -0.32 });
     addTerrain(ramp, 'cw-ramp');
   }
+  if (mode === 'domino') {
+    // Start pad (tip the first domino here) and the bell post the
+    // chain has to reach. The bell itself is drawn by render.js.
+    var d = LEVELS.domino;
+    addTerrain(Matter.Bodies.rectangle(d.startX, GROUND_Y - 5, 70, 10), 'cw-pad');
+    addTerrain(Matter.Bodies.rectangle(d.bellX, GROUND_Y - 45, 10, 90), 'cw-bellpost');
+    addTerrain(Matter.Bodies.circle(d.bellX, d.bellY, 18, {}), 'cw-bell');
+  }
+  if (mode === 'knockdown') {
+    // A low platform slab the pre-built tower stands on. 280 wide so
+    // the wrecking ball (rest x 870) hangs clear of its right edge.
+    addTerrain(Matter.Bodies.rectangle(700, GROUND_Y - 10, 280, 20), 'cw-platform');
+  }
 }
 
 function applyGravityMode() {
@@ -98,6 +112,17 @@ function onCollisionStart(ev) {
       }
       // A bomb detonates on a hard hit.
       if (rec.kind === 'bomb' && speed > 7) detonateBomb(rec);
+      // A TNT crate goes off on a hard hit against another PART — not
+      // on landing on the ground, or a placed crate would blow up the
+      // moment it was set down. A truly violent impact (>14) sets it
+      // off against anything.
+      if (rec.kind === 'tnt' && (speed > 14 || (speed > 8 && other && !other.isStatic))) detonateTnt(rec);
+      // Glass never survives a hard hit from another part: it shatters
+      // on first impact. Landing on the ground does not count, or a
+      // placed pane would shatter before the player could use it.
+      if (rec.kind === 'glass' && speed > 6 && other && !other.isStatic) shatterGlass(rec);
+      // A balloon pops on a hard hit from another part.
+      if (rec.kind === 'balloon' && speed > 9 && other && !other.isStatic) popBalloon(rec);
     }
     // Truck wheels hitting the bridge deck: strain the planks below.
     if (other && other.label === 'cw-truck-wheel' && rec) {
@@ -146,6 +171,16 @@ function stepWorld() {
     if (b.position.y > 1100 || b.position.x < -400 || b.position.x > 1700) {
       removePart(rec);
       continue;
+    }
+    // Balloons rise: a steady upward force a touch stronger than
+    // their weight (gravity pulls at 0.001*mass per step in matter
+    // units), so they float up gently instead of rocketing away.
+    // In zero gravity there is nothing to rise against, so they hover.
+    if (rec.kind === 'balloon') {
+      var lift = engine.gravity.y > 0 ? 0.00105 * b.mass : 0;
+      Matter.Body.applyForce(b, b.position, { x: 0.00004 * G.windDir * b.mass * (G.windT > 0 ? 1 : 0), y: -lift });
+      Matter.Sleeping.set(b, false);
+      if (rec.strain > 0.5) { popBalloon(rec); continue; }
     }
     rec.strain *= 0.94;
     // Wood beams break when they have been red-hot for a while.
@@ -204,12 +239,13 @@ function snapConstraint(cr, msg) {
 
 function breakBeam(rec) {
   var p = rec.body.position;
-  spawnSplinters(p.x, p.y, rec.material === 'steel' ? '#7d8aa0' : '#c98f4e', 10);
-  spawnDust(p.x, p.y, 8, '#b89a6a', 160);
+  // Twice the debris of v1: a break should read as a break.
+  spawnSplinters(p.x, p.y, rec.material === 'steel' ? '#7d8aa0' : '#c98f4e', 20);
+  spawnDust(p.x, p.y, 16, '#b89a6a', 160);
   removePart(rec);
   G.brokenCount++;
   Sfx.snap();
-  G.shake = Math.max(G.shake, 4);
+  addShake(4);
 }
 
 // Earthquake: a sideways jolt through every body plus screen shake.
@@ -225,7 +261,7 @@ function triggerQuake() {
     Matter.Body.setAngularVelocity(b, (rnd() - 0.5) * 0.3);
     Matter.Sleeping.set(b, false);
   });
-  G.shake = 14;
+  addShake(14);
   G.stats.quakes++;
   Sfx.crash();
   spawnDust(640, GROUND_Y, 20, '#9a8a6a', 200);
@@ -240,43 +276,7 @@ function triggerWind() {
   setMsg('Wind gust ' + (G.windDir > 0 ? '→' : '←') + ' for 2.5 s', 2);
 }
 
-// ---- particles (visual only, never simulated by matter) ----
-
-function spawnDust(x, y, n, color, speed) {
-  for (var i = 0; i < n; i++) {
-    var a = rnd(0, Math.PI * 2);
-    var s = rnd(20, speed || 120);
-    G.particles.push({
-      x: x, y: y,
-      vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40,
-      life: rnd(0.4, 0.9), max: 0.9,
-      size: rnd(2, 6), color: color, grav: 160
-    });
-  }
-  if (G.particles.length > 400) G.particles.splice(0, G.particles.length - 400);
-}
-
-function spawnSplinters(x, y, color, n) {
-  for (var i = 0; i < n; i++) {
-    var a = rnd(0, Math.PI * 2);
-    var s = rnd(60, 240);
-    G.particles.push({
-      x: x, y: y,
-      vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120,
-      life: rnd(0.5, 1.1), max: 1.1,
-      size: rnd(2, 5), color: color, grav: 420, splinter: true
-    });
-  }
-}
-
-function updateParticles(dt) {
-  for (var i = G.particles.length - 1; i >= 0; i--) {
-    var p = G.particles[i];
-    p.life -= dt;
-    if (p.life <= 0) { G.particles.splice(i, 1); continue; }
-    p.vy += p.grav * dt;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vx *= 0.98;
-  }
-}
+// ---- particles live in effects.js now ----
+// spawnDust / spawnSplinters / spawnShards / spawnShockwave /
+// spawnExplosion / updateParticles are defined in effects.js and
+// called from here. This file only owns the engine and the rules.
