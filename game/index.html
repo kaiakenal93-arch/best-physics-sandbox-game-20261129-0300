@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Crashworks — a 2D physics sandbox. Build bridges, towers and vehicles, then break them.">
+<link rel="icon" href="data:,">
+<title>Crashworks — Build It. Break It.</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #1a2836; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  #wrap { width: 1280px; height: 720px; }
+  canvas { display: block; width: 1280px; height: 720px; background: #7ec8f2; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+</div>
+<script src="vendor/matter.min.js"></script>
+<script src="src/config.js"></script>
+<script src="src/random.js"></script>
+<script src="src/sound.js"></script>
+<script src="src/parts.js"></script>
+<script src="src/world.js"></script>
+<script src="src/tools.js"></script>
+<script src="src/challenges.js"></script>
+<script src="src/render.js"></script>
+<script src="src/input.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
