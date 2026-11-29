@@ -103,3 +103,122 @@ never read or reused; vendor/makefun-game.ts copied unchanged
 10. tools/ holds the Playwright driver + debug probes (not part of
     game/ or the dossier). The node_modules symlink used to run the
     driver was removed before hand-off.
+
+---
+
+# NOTES (v2) — built 17:15–18:45 WIB Sun 29 Nov 2026
+
+V1 scored 65.4770% (rank 370/4,435, round 1) — CUT, final heat takes
+only the top 200. V2 is the climb attempt: 2 new challenges, 4 new
+parts, stars + 5-card select, render polish, all 4 screenshots
+re-staged. Built in a clean staging dir (work-v2/) and synced back;
+every touched file was rewritten/edited through own write/edit calls
+(no cp-and-tweak). New files levels.js + effects.js written fresh.
+
+## File / line counts (v2)
+
+- game/src: 13 files, 3,267 lines (was 11 files, 2,347) — +920 lines.
+  New: levels.js 175 (challenge defs + stars), effects.js 133
+  (particles, shockwaves, blasts). Biggest rewrites: challenges.js
+  327, render.js 890, parts.js 486, shots.js 200.
+- game/ total 197,805 B, 15 files (incl. vendor/matter.min.js,
+  unchanged). Dossier 535,248 B (limit 1.5 MiB).
+
+## What changed
+
+1. Domino Run (challenge 4): line up dominoes from the start pad to
+   the bell; TEST tips the first. Win = bell rung (chain count in the
+   banner). Loss = chain dies before the bell (20 s limit).
+2. Knockdown (challenge 5): pre-built 4-row pyramid on a platform +
+   TNT crate in the ball's path; 3 wrecking-ball swings; win = tower
+   top drops below the red line (480 px).
+3. Stars: 1–3 per challenge from score thresholds, on the banner and
+   the 6-card title screen (Free Build + 5 challenges, best stars +
+   best score per card, localStorage, try/catch guarded).
+4. New parts: Domino (14×72, chain-reaction), Balloon (rises on
+   buoyancy, pops on strain/hard hit), TNT crate (hard impact or bomb
+   blast → radius-260 blast + flash + shockwave rings, chains to
+   neighbours), Glass pane (shatters into 8 shards on first hard hit
+   from another part — landing on the ground does not count).
+5. Render polish: soft ellipse shadows under parts (fade with
+   height), parallax skyline + scaffolding, strain cracks on beams
+   past 70%, 2× break debris, shockwave rings, ghost angle readout.
+6. Screenshots re-staged: bridge (sagging truss, red-hot beams, TNT +
+   balloon on the far cliff), domino (chain mid-topple, 9/19), collapse
+   (REAL scatter — tower unbolted before the ball hits + TNT blast +
+   2 quakes), vehicle (bigger: plank + 2 wheels + cab box + balloon,
+   ROLLED HOME ★★★ banner).
+
+## Playtest results (real Chromium snapshot, Playwright)
+
+- Title → click Domino card → Knockdown card → Free Build: modes
+  switch, knockdown tower pre-built (14 parts), 0 errors.
+- New parts placed in free build: domino ×2, balloon, TNT, glass,
+  beam — 6 parts, 0 errors. Balloon rises (y 400 → 361 in 3 s).
+- Glass: ball dropped from 160 px shatters it (glassLeft 0, 1 shard
+  particle). TNT: bomb blast next to it chain-detonates (tntLeft 0).
+- Bridge: WON "BRIDGE HELD — TRUCK CROSSED ★★☆", score 744, 3.6 s.
+- Tower: WON "TOWER STOOD ★☆☆", score 479, topY 256, 10 s wind.
+- Vehicle: WON "ROLLED HOME ★★☆", score 842, 16.7 s.
+- Domino WIN: "BELL RUNG — CHAIN 17/19 ★★★", score 999, 7.6 s.
+- Domino LOSS (300 px gap): "CHAIN STOPPED at 4/8", 20 s limit.
+- Knockdown WIN: "FLATTENED in 2 swings ★★★", score 994, 3.6 s.
+- Knockdown LOSS (no swings): "STILL STANDING — top at 400 px", 25 s.
+- Stability: 200-part tower, 10 s: 195 parts remain, 0 NaN,
+  maxSpeed 0.0, max part y 603.
+- Console errors: 0. External network requests: 0.
+
+## Screenshots (real Chromium renders, 1280x720 JPEG q85)
+
+- 1-bridge.jpg 72,478 B — truck mid-span on the sagging truss, beams
+  red-hot, glass pane in the deck, TNT + balloon + boxes on the far
+  cliff, crane, toolbar.
+- 2-domino.jpg 78,176 B — domino chain mid-topple (9/19 fallen),
+  balloon drifting, bell + TNT crate, toolbar.
+- 3-collapse.jpg 84,265 B — COLLAPSED banner, tower scattered as a
+  pile of boxes/planks, TNT crate, wrecking ball, dust, toolbar.
+  (Two boxes landed on the crane arm and stayed there through 2
+  quakes — reads as debris on the crane, not a standing tower.)
+- 4-vehicle.jpg 76,995 B — ROLLED HOME ★★★ banner, plank + 2 wheels
+  + cab box + balloon rolling toward the flag, ramp, toolbar.
+- All 4 verified at full res and at 300 px wide.
+
+## Dossier / main.ts
+
+- Two runs (fresh MAKEFUN_OUTPUT_DIR each): byte-identical
+  (diff -r clean). Dossier 535,248 B; /output 1,044,967 B. No refusals.
+
+## Deviations / lessons (v2)
+
+1. Domino physics took 3 iterations. A falling domino's top corner
+   only reaches 36.7 px, so spacing must be < 44 px; at 32 px the
+   chain stalls in a stable lean (each domino leans on the next and
+   friction grips). Fix that works: spacing 40 px, dominoes heavier
+   (density 0.003), low friction (0.3), bouncy (restitution 0.25),
+   plus waking all dominoes every step (matter sleeping froze leaning
+   dominoes mid-tip). Verified: chain 17/19 in 7.6 s at spacing 36,
+   40 and 44; the real startTest tip (0.15 rad/step) also rings the
+   bell. Player hint: 40 px apart.
+2. Knockdown crane needs a 320 px arm: the ball hangs at x 870, in
+   reach of the tower at 640–760. A 170 arm leaves it 230 px short,
+   swinging at thin air. The crane drawing now uses the physics arm's
+   real length (was hardcoded 160/170).
+3. TNT/glass/balloon only trigger on impact with another PART, not on
+   landing on the ground — otherwise a placed crate/pane detonates or
+   shatters the moment it is set down. TNT also goes off on any impact
+   over speed 14.
+4. Balloons: lift 0.00105×mass (matter gravity is 0.001×mass/step) —
+   0.0013 was 2.2× gravity and the balloon rocketed off-screen in 3 s
+   (y 400 → −142). Now a gentle ~13 px/s rise.
+5. Shot 4's cab box: first suspected of breaking the vehicle apart
+   (probe without boltPart showed the plank flipping off) — but the
+   real shot calls stagePart → boltPart, axles + bolts exist (4
+   constraints), and the vehicle is intact in the render. The probe
+   was invalid (it bypassed boltPart); the "diagonal plank" in the
+   image was the ramp, not a fallen chassis.
+6. Item 6 (onboarding hints) from V2-BRIEF was cut: ghost angle
+   readout was added instead (cheap, in drawGhost) and the rest of
+   item 6 was skipped to protect verification time.
+7. tools-v2/ holds the v2 Playwright driver + probes (not part of
+   game/ or the dossier). The node_modules symlink to the turkey
+   tools dir is used only to run the driver.
